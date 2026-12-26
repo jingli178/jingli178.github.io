@@ -1,0 +1,128 @@
+[
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About",
+    "section": "",
+    "text": "Hello! I am Jing Li. I use this blog to share what I learn while exploring data with R.\nEach tutorial aims to explain the problem, provide reproducible R code, and show the resulting tables or visualizations.\nThis blog participates in the wider R community. Discover more tutorials at R-bloggers."
+  },
+  {
+    "objectID": "posts/welcome/index.html",
+    "href": "posts/welcome/index.html",
+    "title": "Welcome to Exploring Data with R",
+    "section": "",
+    "text": "R is especially useful when code, explanation, and results need to stay together. This blog will present small, reproducible examples that readers can adapt to their own work."
+  },
+  {
+    "objectID": "posts/welcome/index.html#why-this-blog",
+    "href": "posts/welcome/index.html#why-this-blog",
+    "title": "Welcome to Exploring Data with R",
+    "section": "",
+    "text": "R is especially useful when code, explanation, and results need to stay together. This blog will present small, reproducible examples that readers can adapt to their own work."
+  },
+  {
+    "objectID": "posts/welcome/index.html#a-first-example",
+    "href": "posts/welcome/index.html#a-first-example",
+    "title": "Welcome to Exploring Data with R",
+    "section": "A first example",
+    "text": "A first example\nThe built-in cars dataset records vehicle speed and stopping distance. Because the data comes with R, anyone can run this example without downloading a file.\n\nhead(cars)\n\n  speed dist\n1     4    2\n2     4   10\n3     7    4\n4     7   22\n5     8   16\n6     9   10\n\nsummary(cars)\n\n     speed           dist       \n Min.   : 4.0   Min.   :  2.00  \n 1st Qu.:12.0   1st Qu.: 26.00  \n Median :15.0   Median : 36.00  \n Mean   :15.4   Mean   : 42.98  \n 3rd Qu.:19.0   3rd Qu.: 56.00  \n Max.   :25.0   Max.   :120.00  \n\n\nA scatter plot helps us see the relationship between speed and stopping distance.\n\nplot(\n  cars$speed,\n  cars$dist,\n  pch = 19,\n  col = \"#277da1\",\n  xlab = \"Speed (mph)\",\n  ylab = \"Stopping distance (ft)\"\n)\n\n\n\n\n\n\n\nFigure 1: Vehicle speed and stopping distance in the built-in cars dataset.\n\n\n\n\n\nThe plot suggests that faster vehicles generally require more distance to stop. In a future article, we could quantify this relationship with a regression model and check whether a straight line describes it well."
+  },
+  {
+    "objectID": "posts/welcome/index.html#reproducibility",
+    "href": "posts/welcome/index.html#reproducibility",
+    "title": "Welcome to Exploring Data with R",
+    "section": "Reproducibility",
+    "text": "Reproducibility\nThis article uses only base R and the built-in cars dataset. The following information records the R environment used to generate it.\n\nsessionInfo()\n\nR version 4.5.2 (2025-10-31)\nPlatform: aarch64-apple-darwin20\nRunning under: macOS Tahoe 26.5.1\n\nMatrix products: default\nBLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib \nLAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1\n\nlocale:\n[1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8\n\ntime zone: America/Detroit\ntzcode source: internal\n\nattached base packages:\n[1] stats     graphics  grDevices utils     datasets  methods   base     \n\nloaded via a namespace (and not attached):\n [1] htmlwidgets_1.6.4 compiler_4.5.2    fastmap_1.2.0     cli_3.6.5        \n [5] tools_4.5.2       htmltools_0.5.8.1 yaml_2.3.11       rmarkdown_2.30   \n [9] knitr_1.50        jsonlite_2.0.0    xfun_0.54         digest_0.6.39    \n[13] rlang_1.1.6       evaluate_1.0.5"
+  },
+  {
+    "objectID": "posts/welcome/index.html#what-comes-next",
+    "href": "posts/welcome/index.html#what-comes-next",
+    "title": "Welcome to Exploring Data with R",
+    "section": "What comes next",
+    "text": "What comes next\nFuture posts will focus on practical data cleaning, visualization, and statistical analysis in R."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html",
+    "href": "posts/introducing-transda/index.html",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "",
+    "text": "Install transDA and ggplot2 from CRAN once. Suppose you’re classifying two observations, (2, 2) and (4, 0). If you give both measurements equal weight and add them up, each observation scores four. Should one large measurement count as much as two moderate ones?\nIn linear discriminant analysis (LDA), each extra unit of a predictor adds the same amount to the score whether you go from zero to one or from three to four. If a predictor has a long right tail within a class, you might want those last few units to count less.\nYana Melnykov and I developed the transDA R package to fit the classifiers we describe in On transformation discriminant analysis. In this tutorial, I’ll show you how a straight decision boundary can bend when we let the model estimate a transformation for each predictor.\nIn the example below, LDA misclassified 237 of 2,000 simulated test observations. Transformation LDA (TLDA) misclassified 156. To see where those 81 fewer errors came from, we’ll plot both boundaries on the original scale."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#what-happens-to-the-two-scores",
+    "href": "posts/introducing-transda/index.html#what-happens-to-the-two-scores",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "What happens to the two scores?",
+    "text": "What happens to the two scores?\nFor each predictor, transDA estimates a parameter called \\(\\lambda\\) (lambda) when we turn on the Manly transformation.\n\\[\nT_{\\lambda}(x) =\n\\begin{cases}\n\\dfrac{\\exp(\\lambda x)-1}{\\lambda}, & \\lambda \\ne 0,\\\\\nx, & \\lambda = 0.\n\\end{cases}\n\\]\nAt \\(\\lambda = 0\\), nothing changes. A negative value compresses the upper tail. The transformation also works with zero and negative measurements.\nTry \\(\\lambda = -0.8\\) for both predictors. A value of 2 becomes about 1.00, while 4 becomes about 1.20. Add up the transformed measurements and (2, 2) scores about 2.00, while (4, 0) scores about 1.20. Increasing the first measurement from 2 to 4 adds only 0.20 to the score. Dropping the second from 2 to 0 costs a full point.\nI used equal weights and picked a value of lambda here to make the arithmetic easy to follow. In the example below, TLDA estimates both the weights and the transformation parameters from the training data."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#getting-started-in-r",
+    "href": "posts/introducing-transda/index.html#getting-started-in-r",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Getting started in R",
+    "text": "Getting started in R\nInstall transDA from CRAN once.\n\ninstall.packages(c(\"transDA\", \"ggplot2\"))\n\nI’ll use mvtnorm, which installs with transDA, to generate the data.\n\nlibrary(transDA)\nlibrary(mvtnorm)\nlibrary(ggplot2)"
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#choosing-a-model-with-tda",
+    "href": "posts/introducing-transda/index.html#choosing-a-model-with-tda",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Choosing a model with tda()",
+    "text": "Choosing a model with tda()\nFor our first comparison, keep subgroup = c(1, 1) and common_sigma = TRUE. That gives us one component per class and a shared covariance matrix. The switch to watch is trans.\n\n\n\n\n\n\n\nArgument\nRole\n\n\n\n\ntrans\nTurns transformation estimation on or off.\n\n\ncommon_lambda\nUses a common transformation vector when TRUE; otherwise transformations may vary by class or component.\n\n\ncommon_sigma\nUses one covariance matrix when TRUE; otherwise covariance matrices may vary.\n\n\nsubgroup\nFixes the number of mixture components within each class.\n\n\nmax_k\nSearches up to a maximum number of components.\n\n\ncriterion\nSelects models using BIC (the default) or AIC.\n\n\n\nIf you’re following along just for LDA and TLDA, you can skip max_k and criterion. They come into play when you ask tda() to choose how many mixture components to fit."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#simulating-two-classes-with-right-skewed-predictors",
+    "href": "posts/introducing-transda/index.html#simulating-two-classes-with-right-skewed-predictors",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Simulating two classes with right-skewed predictors",
+    "text": "Simulating two classes with right-skewed predictors\nI designed this example to show what TLDA can do when the transformation suits the data. I started with Gaussian draws and applied the Manly transformation in reverse to create skewness. This gives TLDA a favorable setting.\nThe inverse only works when \\(1 + \\lambda z &gt; 0\\) for each Gaussian draw \\(z\\). With \\(\\lambda = -0.8\\), both coordinates must be below 1.25. The function keeps drawing pairs until it has enough that meet this condition.\n\ninverse_manly_sample &lt;- function(n, mu, sigma, lambda) {\n  accepted &lt;- matrix(numeric(0), ncol = length(mu))\n\n  while (nrow(accepted) &lt; n) {\n    latent &lt;- rmvnorm(max(2 * n, 100), mean = mu, sigma = sigma)\n    valid &lt;- rowSums(sweep(latent, 2, lambda, `*`) + 1 &lt;= 0) == 0\n    accepted &lt;- rbind(accepted, latent[valid, , drop = FALSE])\n  }\n\n  latent &lt;- accepted[seq_len(n), , drop = FALSE]\n  observed &lt;- sweep(\n    log1p(sweep(latent, 2, lambda, `*`)),\n    2, lambda, `/`\n  )\n  colnames(observed) &lt;- c(\"x1\", \"x2\")\n  observed\n}\n\nThe two classes start with different means and the same covariance matrix. Discarding pairs above the cutoff truncates each Gaussian distribution and can change the covariance differently in each class. We’ll generate 150 training observations and 1,000 test observations per class.\n\nset.seed(2029)\n\nlambda_true &lt;- c(-0.8, -0.8)\nsigma &lt;- matrix(c(0.25, -0.12,\n                  -0.12, 0.25), nrow = 2)\n\nmu_a &lt;- c(-0.40, -0.40)\nmu_b &lt;- c( 0.35,  0.35)\n\nmake_data &lt;- function(n_per_class) {\n  x &lt;- rbind(\n    inverse_manly_sample(n_per_class, mu_a, sigma, lambda_true),\n    inverse_manly_sample(n_per_class, mu_b, sigma, lambda_true)\n  )\n\n  data.frame(\n    x,\n    class = factor(rep(c(\"A\", \"B\"), each = n_per_class))\n  )\n}\n\ntrain &lt;- make_data(150)\ntest  &lt;- make_data(1000)\n\nFollow the orange triangles for class B. Some extend far to the right, others high up the plot. Near the center, the two classes overlap.\n\nink &lt;- \"#142C40\"\nclass_colors &lt;- c(A = \"#006CA5\", B = \"#CA530C\")\nu &lt;- seq(-1.4, 3.6, length.out = 301)\nv &lt;- seq(-1.4, 4.5, length.out = 301)\n\nbase_plot &lt;- ggplot(train, aes(x1, x2)) +\n  scale_colour_manual(values = class_colors) +\n  scale_shape_manual(values = c(A = 16, B = 17)) +\n  coord_cartesian(xlim = range(u), ylim = range(v), expand = FALSE) +\n  labs(x = expression(x[1]), y = expression(x[2]),\n       colour = \"Class\", shape = \"Class\") +\n  theme_minimal(base_size = 13) +\n  theme(\n    text = element_text(colour = ink),\n    axis.text = element_text(colour = ink),\n    axis.title.y = element_text(angle = 0, vjust = 0.5),\n    panel.grid.minor = element_blank(),\n    panel.grid.major = element_line(colour = \"#E0E7EC\", linewidth = 0.35),\n    plot.title = element_text(face = \"bold\", size = 16),\n    plot.title.position = \"plot\",\n    legend.position = \"top\", legend.justification = \"left\",\n    legend.margin = margin(1, 0, 4, 0),\n    plot.margin = margin(10, 14, 8, 10)\n  )\n\npoints_by_class &lt;- function(opacity) {\n  geom_point(aes(colour = class, shape = class),\n             size = 2.5, alpha = opacity)\n}\n\nbase_plot + points_by_class(0.75) +\n  labs(title = \"Class B extends farther along both axes\")\n\n\n\n\n\n\n\nFigure 1: Each point represents one training observation. Both classes have 150 observations."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#comparing-lda-with-transformation-lda-tlda",
+    "href": "posts/introducing-transda/index.html#comparing-lda-with-transformation-lda-tlda",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Comparing LDA with transformation LDA (TLDA)",
+    "text": "Comparing LDA with transformation LDA (TLDA)\nIn both calls, x contains the measurements and ID gives the class labels. For TLDA, common_lambda = TRUE means that classes A and B share the same transformation for a given predictor. The two predictors can still have different lambdas.\n\npredictor_names &lt;- c(\"x1\", \"x2\")\n\nlda_fit &lt;- tda(\n  x = train[predictor_names],\n  ID = train$class,\n  subgroup = c(1, 1),\n  trans = FALSE,\n  common_sigma = TRUE\n)\n\ntransformation_fit &lt;- tda(\n  x = train[predictor_names],\n  ID = train$class,\n  subgroup = c(1, 1),\n  trans = TRUE,\n  common_lambda = TRUE,\n  common_sigma = TRUE\n)\n\nNow predict the classes of the observations we set aside. We’ll use classification to count correct predictions and save the posterior probabilities in Z for the plot.\n\nlda_prediction &lt;- predict(lda_fit, newdata = test[predictor_names])\ntransformation_prediction &lt;- predict(\n  transformation_fit,\n  newdata = test[predictor_names]\n)\n\naccuracy &lt;- c(\n  LDA = mean(lda_prediction$classification == test$class),\n  TLDA = mean(\n    transformation_prediction$classification == test$class\n  )\n)\n\ndata.frame(\n  Model = names(accuracy),\n  Accuracy = sprintf(\"%.2f%%\", 100 * accuracy),\n  row.names = NULL\n)\n\n  Model Accuracy\n1   LDA   88.15%\n2  TLDA   92.20%\n\n\nTLDA made 81 fewer errors overall. The two models disagreed on 131 observations. TLDA got 106 of those right and LDA got the other 25 right."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#where-the-boundary-bends",
+    "href": "posts/introducing-transda/index.html#where-the-boundary-bends",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Where the boundary bends",
+    "text": "Where the boundary bends\nTo draw each boundary, we’ll predict the probability of class B at every point on a grid. The contour at 0.5 traces the boundary where the model gives both classes equal probability. I’ve kept the training points in the background so you can see where the lines pass through each class.\n\ngrid &lt;- expand.grid(x1 = u, x2 = v)\np_lda &lt;- predict(lda_fit, newdata = grid)$Z[, \"B\"]\np_tlda &lt;- predict(transformation_fit, newdata = grid)$Z[, \"B\"]\n\n# Both fitted probabilities increase with x2 at fixed x1.\n# Clip the shading to the plot when a boundary falls outside it.\ncutoff &lt;- function(p) {\n  apply(matrix(p, nrow = length(u)), 1, function(row) {\n    approx(row, v, xout = 0.5, rule = 2)$y\n  })\n}\n\nband &lt;- data.frame(x1 = u, lda = cutoff(p_lda), tlda = cutoff(p_tlda))\nsurfaces &lt;- rbind(data.frame(grid, probability = p_lda, model = \"LDA\"),\n                  data.frame(grid, probability = p_tlda, model = \"TLDA\"))\n\nbase_plot +\n  geom_ribbon(data = band, inherit.aes = FALSE, fill = \"#E6DFF7\",\n              aes(x = x1, ymin = pmin(lda, tlda), ymax = pmax(lda, tlda))) +\n  points_by_class(0.55) +\n  geom_contour(data = surfaces, aes(z = probability, linetype = model),\n               breaks = 0.5, colour = ink, linewidth = 1) +\n  scale_linetype_manual(NULL, values = c(LDA = \"dashed\", TLDA = \"solid\")) +\n  guides(colour = guide_legend(order = 1), shape = guide_legend(order = 1),\n         linetype = guide_legend(order = 2,\n           theme = theme(legend.key.width = grid::unit(1.6, \"cm\")))) +\n  labs(title = \"Where the two classifiers disagree\")\n\n\n\n\n\n\n\nFigure 2: The shaded regions show where LDA and TLDA predict different classes. The points are training observations, while the error counts above come from the test set.\n\n\n\n\n\nFollow the dashed line toward the lower right. As x1 increases, LDA accepts a steadily smaller value of x2 for class B. The solid TLDA boundary starts to flatten. Why? Take a look at the fitted lambdas.\n\nround(transformation_fit$lambda[[1]], 3)\n\n       [,1]   [,2]\n[1,] -0.534 -0.641\n\n\nBoth estimates are negative. Just as in our opening example, each extra unit of x1 contributes a little less to the score. Far enough to the right, even a large increase in x1 barely changes how much x2 the classifier needs to predict class B.\nTry the same plot on the transformed axes and the TLDA boundary will be straight. The curve appears when we draw that line in the original units."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#which-model-would-you-choose-for-real-data",
+    "href": "posts/introducing-transda/index.html#which-model-would-you-choose-for-real-data",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Which model would you choose for real data?",
+    "text": "Which model would you choose for real data?\nSo far we’ve let each predictor have its own transformation while keeping it the same across classes. What if a measurement has a long right tail in class A and looks nearly symmetric in class B?\nThat’s when I’d also try TDAe and TDAu. Both estimate separate transformations for each class. The difference is whether the classes share a covariance matrix. Here’s how those choices fit into the six models we compared in our paper.\n\n\n\nModel\nTransformation\nCovariance matrix\n\n\n\n\nLDA\nNone\nShared\n\n\nQDA\nNone\nClass-specific\n\n\nTLDA\nShared\nShared\n\n\nTQDA\nShared\nClass-specific\n\n\nTDAe\nClass-specific\nShared\n\n\nTDAu\nClass-specific\nClass-specific\n\n\n\nYou can fit all six to the simulated data with the same function. Each row of settings specifies one model. When trans = FALSE, tda() ignores common_lambda.\n\nsettings &lt;- data.frame(\n  row.names = c(\"LDA\", \"QDA\", \"TLDA\", \"TQDA\", \"TDAe\", \"TDAu\"),\n  trans = c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE),\n  common_lambda = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE),\n  common_sigma = rep(c(TRUE, FALSE), 3)\n)\n\nfit_one &lt;- function(model) {\n  opts &lt;- settings[model, ]\n  tda(x = train[predictor_names], ID = train$class,\n      subgroup = rep(1, nlevels(train$class)),\n      trans = opts$trans, common_lambda = opts$common_lambda,\n      common_sigma = opts$common_sigma)\n}\n\nmodels &lt;- lapply(rownames(settings), fit_one)\nnames(models) &lt;- rownames(settings)\n\nYou can now inspect a fit with summary(models$TDAe), for example. How would you decide which one to use?"
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#what-we-learned-from-four-real-datasets",
+    "href": "posts/introducing-transda/index.html#what-we-learned-from-four-real-datasets",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "What we learned from four real datasets",
+    "text": "What we learned from four real datasets\nIn the paper, we randomly split each dataset into 80% for training and 20% for testing. We repeated this 500 times. TDAu had the lowest average training error on all four datasets, but a different model had the lowest average test error on each one.\nHere are the lowest mean test error rates from Table 8. These results come from the paper’s repeated splits, separate from the simulation above.\n\n\n\n\n\n\n\n\n\nDataset\nObservations\nModel with lowest mean test error\nMean test error\n\n\n\n\nIris\n150\nLDA\n2.15%\n\n\nCrabs\n200\nTDAe\n4.45%\n\n\nEcoli\n336\nQDA\n7.00%\n\n\nKidney\n215\nTQDA\n0.49%\n\n\n\nIris is a good example of why I check both numbers. On the training sets, TDAu averaged 0.99% error and LDA averaged 1.97%. On the test sets, their order reversed. TDAu averaged 2.70% and LDA averaged 2.15%.\nFor your own data, start by plotting each predictor separately for each class. If the shapes look similar and skew in the same direction, try TLDA alongside LDA. If the tails look quite different, try class-specific transformations as well. Keep an eye on how many observations you have per class. Estimating a separate lambda for every predictor in every class can get expensive as the number of predictors grows.\nCompare the models on the same validation folds. Fit the transformations inside each training fold and save a fresh test set for your final comparison."
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#inspecting-the-fit",
+    "href": "posts/introducing-transda/index.html#inspecting-the-fit",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Inspecting the fit",
+    "text": "Inspecting the fit\nTo explore the example further, you can inspect the fitted model, see the probabilities behind the first few predictions, and get the software citation.\n\nsummary(transformation_fit)\nhead(transformation_prediction$Z)\ncitation(\"transDA\")"
+  },
+  {
+    "objectID": "posts/introducing-transda/index.html#further-reading",
+    "href": "posts/introducing-transda/index.html#further-reading",
+    "title": "When a straight line misses the curve: Classifying skewed data with transDA",
+    "section": "Further reading",
+    "text": "Further reading\nFor the statistical method, see Yana Melnykov and Jing Li (2026), “On transformation discriminant analysis”, Communications in Statistics - Simulation and Computation, published online February 4, 2026.\nI ran this example with transDA version 1.0.3. The CRAN reference manual describes the fitting options and prediction output.\nFor more R tutorials, visit R-bloggers."
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Exploring Data with R",
+    "section": "",
+    "text": "Welcome! This blog shares approachable R tutorials with complete code that readers can run themselves.\n\n\n\n\n\n\n\n\n\n\n\n\nWhen a straight line misses the curve: Classifying skewed data with transDA\n\n\n\nR\n\nPackages\n\nClassification\n\nMachine Learning\n\n\n\nFit two classifiers in R, plot their decision boundaries, and compare predictions on 2,000 simulated test observations.\n\n\n\nJing Li\n\n\nDec 25, 2026\n\n\n\n\n\n\n\n\n\n\n\nWelcome to Exploring Data with R\n\n\n\nR\n\nGetting Started\n\n\n\nA first reproducible R example using the built-in cars dataset.\n\n\n\nJing Li\n\n\nAug 21, 2026\n\n\n\n\n\n\nNo matching items"
+  }
+]

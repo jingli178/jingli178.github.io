@@ -1,0 +1,1518 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss  xmlns:atom="http://www.w3.org/2005/Atom" 
+      xmlns:media="http://search.yahoo.com/mrss/" 
+      xmlns:content="http://purl.org/rss/1.0/modules/content/" 
+      xmlns:dc="http://purl.org/dc/elements/1.1/" 
+      version="2.0">
+<channel>
+<title>Exploring Data with R</title>
+<link>https://jingli178.github.io/</link>
+<atom:link href="https://jingli178.github.io/index.xml" rel="self" type="application/rss+xml"/>
+<description>Practical, reproducible tutorials for learning R and exploring data.</description>
+<generator>quarto-1.8.27</generator>
+<lastBuildDate>Fri, 25 Dec 2026 05:00:00 GMT</lastBuildDate>
+<item>
+  <title>When a straight line misses the curve: Classifying skewed data with transDA</title>
+  <dc:creator>Jing Li</dc:creator>
+  <link>https://jingli178.github.io/posts/introducing-transda/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>Install <code>transDA</code> and <code>ggplot2</code> from CRAN once. Suppose you’re classifying two observations, (2, 2) and (4, 0). If you give both measurements equal weight and add them up, each observation scores four. Should one large measurement count as much as two moderate ones?</p>
+<p>In linear discriminant analysis (LDA), each extra unit of a predictor adds the same amount to the score whether you go from zero to one or from three to four. If a predictor has a long right tail within a class, you might want those last few units to count less.</p>
+<p>Yana Melnykov and I developed the <a href="https://CRAN.R-project.org/package=transDA"><code>transDA</code> R package</a> to fit the classifiers we describe in <a href="https://doi.org/10.1080/03610918.2026.2621895"><em>On transformation discriminant analysis</em></a>. In this tutorial, I’ll show you how a straight decision boundary can bend when we let the model estimate a transformation for each predictor.</p>
+<p>In the example below, LDA misclassified 237 of 2,000 simulated test observations. Transformation LDA (TLDA) misclassified 156. To see where those 81 fewer errors came from, we’ll plot both boundaries on the original scale.</p>
+<section id="what-happens-to-the-two-scores" class="level2">
+<h2 class="anchored" data-anchor-id="what-happens-to-the-two-scores">What happens to the two scores?</h2>
+<p>For each predictor, <code>transDA</code> estimates a parameter called <img src="https://latex.codecogs.com/png.latex?%5Clambda"> (lambda) when we turn on the Manly transformation.</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0AT_%7B%5Clambda%7D(x)%20=%0A%5Cbegin%7Bcases%7D%0A%5Cdfrac%7B%5Cexp(%5Clambda%20x)-1%7D%7B%5Clambda%7D,%20&amp;%20%5Clambda%20%5Cne%200,%5C%5C%0Ax,%20&amp;%20%5Clambda%20=%200.%0A%5Cend%7Bcases%7D%0A"></p>
+<p>At <img src="https://latex.codecogs.com/png.latex?%5Clambda%20=%200">, nothing changes. A negative value compresses the upper tail. The transformation also works with zero and negative measurements.</p>
+<p>Try <img src="https://latex.codecogs.com/png.latex?%5Clambda%20=%20-0.8"> for both predictors. A value of 2 becomes about 1.00, while 4 becomes about 1.20. Add up the transformed measurements and <strong>(2, 2) scores about 2.00, while (4, 0) scores about 1.20</strong>. Increasing the first measurement from 2 to 4 adds only 0.20 to the score. Dropping the second from 2 to 0 costs a full point.</p>
+<p>I used equal weights and picked a value of lambda here to make the arithmetic easy to follow. In the example below, TLDA estimates both the weights and the transformation parameters from the training data.</p>
+</section>
+<section id="getting-started-in-r" class="level2">
+<h2 class="anchored" data-anchor-id="getting-started-in-r">Getting started in R</h2>
+<p>Install <code>transDA</code> from CRAN once.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">install.packages</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"transDA"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ggplot2"</span>))</span></code></pre></div></div>
+</div>
+<p>I’ll use <code>mvtnorm</code>, which installs with <code>transDA</code>, to generate the data.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(transDA)</span>
+<span id="cb2-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(mvtnorm)</span>
+<span id="cb2-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(ggplot2)</span></code></pre></div></div>
+</div>
+</section>
+<section id="choosing-a-model-with-tda" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-a-model-with-tda">Choosing a model with <code>tda()</code></h2>
+<p>For our first comparison, keep <code>subgroup = c(1, 1)</code> and <code>common_sigma = TRUE</code>. That gives us one component per class and a shared covariance matrix. The switch to watch is <code>trans</code>.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Argument</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>trans</code></td>
+<td>Turns transformation estimation on or off.</td>
+</tr>
+<tr class="even">
+<td><code>common_lambda</code></td>
+<td>Uses a common transformation vector when <code>TRUE</code>; otherwise transformations may vary by class or component.</td>
+</tr>
+<tr class="odd">
+<td><code>common_sigma</code></td>
+<td>Uses one covariance matrix when <code>TRUE</code>; otherwise covariance matrices may vary.</td>
+</tr>
+<tr class="even">
+<td><code>subgroup</code></td>
+<td>Fixes the number of mixture components within each class.</td>
+</tr>
+<tr class="odd">
+<td><code>max_k</code></td>
+<td>Searches up to a maximum number of components.</td>
+</tr>
+<tr class="even">
+<td><code>criterion</code></td>
+<td>Selects models using BIC (the default) or AIC.</td>
+</tr>
+</tbody>
+</table>
+<p>If you’re following along just for LDA and TLDA, you can skip <code>max_k</code> and <code>criterion</code>. They come into play when you ask <code>tda()</code> to choose how many mixture components to fit.</p>
+</section>
+<section id="simulating-two-classes-with-right-skewed-predictors" class="level2">
+<h2 class="anchored" data-anchor-id="simulating-two-classes-with-right-skewed-predictors">Simulating two classes with right-skewed predictors</h2>
+<p>I designed this example to show what TLDA can do when the transformation suits the data. I started with Gaussian draws and applied the Manly transformation in reverse to create skewness. This gives TLDA a favorable setting.</p>
+<p>The inverse only works when <img src="https://latex.codecogs.com/png.latex?1%20+%20%5Clambda%20z%20%3E%200"> for each Gaussian draw <img src="https://latex.codecogs.com/png.latex?z">. With <img src="https://latex.codecogs.com/png.latex?%5Clambda%20=%20-0.8">, both coordinates must be below 1.25. The function keeps drawing pairs until it has enough that meet this condition.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1">inverse_manly_sample <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(n, mu, sigma, lambda) {</span>
+<span id="cb3-2">  accepted <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">matrix</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">numeric</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ncol =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">length</span>(mu))</span>
+<span id="cb3-3"></span>
+<span id="cb3-4">  <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">while</span> (<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">nrow</span>(accepted) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> n) {</span>
+<span id="cb3-5">    latent <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rmvnorm</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">max</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">mean =</span> mu, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">sigma =</span> sigma)</span>
+<span id="cb3-6">    valid <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rowSums</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">sweep</span>(latent, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, lambda, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">*</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span></span>
+<span id="cb3-7">    accepted <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rbind</span>(accepted, latent[valid, , <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">drop =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>])</span>
+<span id="cb3-8">  }</span>
+<span id="cb3-9"></span>
+<span id="cb3-10">  latent <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> accepted[<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">seq_len</span>(n), , drop <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">=</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>]</span>
+<span id="cb3-11">  observed <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">sweep</span>(</span>
+<span id="cb3-12">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">log1p</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">sweep</span>(latent, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, lambda, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">*</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span>)),</span>
+<span id="cb3-13">    <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, lambda, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">/</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">`</span></span>
+<span id="cb3-14">  )</span>
+<span id="cb3-15">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">colnames</span>(observed) <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"x1"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"x2"</span>)</span>
+<span id="cb3-16">  observed</span>
+<span id="cb3-17">}</span></code></pre></div></div>
+</div>
+<p>The two classes start with different means and the same covariance matrix. Discarding pairs above the cutoff truncates each Gaussian distribution and can change the covariance differently in each class. We’ll generate 150 training observations and 1,000 test observations per class.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">set.seed</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2029</span>)</span>
+<span id="cb4-2"></span>
+<span id="cb4-3">lambda_true <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>, <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>)</span>
+<span id="cb4-4">sigma <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">matrix</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.25</span>, <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.12</span>,</span>
+<span id="cb4-5">                  <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.12</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.25</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">nrow =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb4-6"></span>
+<span id="cb4-7">mu_a <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.40</span>, <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.40</span>)</span>
+<span id="cb4-8">mu_b <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>( <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.35</span>,  <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.35</span>)</span>
+<span id="cb4-9"></span>
+<span id="cb4-10">make_data <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(n_per_class) {</span>
+<span id="cb4-11">  x <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rbind</span>(</span>
+<span id="cb4-12">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">inverse_manly_sample</span>(n_per_class, mu_a, sigma, lambda_true),</span>
+<span id="cb4-13">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">inverse_manly_sample</span>(n_per_class, mu_b, sigma, lambda_true)</span>
+<span id="cb4-14">  )</span>
+<span id="cb4-15"></span>
+<span id="cb4-16">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(</span>
+<span id="cb4-17">    x,</span>
+<span id="cb4-18">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">class =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">factor</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rep</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"A"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"B"</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">each =</span> n_per_class))</span>
+<span id="cb4-19">  )</span>
+<span id="cb4-20">}</span>
+<span id="cb4-21"></span>
+<span id="cb4-22">train <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">make_data</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">150</span>)</span>
+<span id="cb4-23">test  <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">make_data</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000</span>)</span></code></pre></div></div>
+</div>
+<p>Follow the orange triangles for class B. Some extend far to the right, others high up the plot. Near the center, the two classes overlap.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1">ink <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#142C40"</span></span>
+<span id="cb5-2">class_colors <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">A =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#006CA5"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">B =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#CA530C"</span>)</span>
+<span id="cb5-3">u <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">seq</span>(<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.4</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3.6</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">length.out =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">301</span>)</span>
+<span id="cb5-4">v <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">seq</span>(<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.4</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4.5</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">length.out =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">301</span>)</span>
+<span id="cb5-5"></span>
+<span id="cb5-6">base_plot <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ggplot</span>(train, <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">aes</span>(x1, x2)) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-7">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">scale_colour_manual</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">values =</span> class_colors) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-8">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">scale_shape_manual</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">values =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">A =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">16</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">B =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">17</span>)) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-9">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">coord_cartesian</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">xlim =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">range</span>(u), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ylim =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">range</span>(v), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">expand =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-10">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">labs</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">expression</span>(x[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">y =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">expression</span>(x[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>]),</span>
+<span id="cb5-11">       <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Class"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">shape =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Class"</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-12">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">theme_minimal</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">base_size =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">13</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-13">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">theme</span>(</span>
+<span id="cb5-14">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">text =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_text</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> ink),</span>
+<span id="cb5-15">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">axis.text =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_text</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> ink),</span>
+<span id="cb5-16">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">axis.title.y =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_text</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">angle =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">vjust =</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.5</span>),</span>
+<span id="cb5-17">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">panel.grid.minor =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_blank</span>(),</span>
+<span id="cb5-18">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">panel.grid.major =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_line</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#E0E7EC"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">linewidth =</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.35</span>),</span>
+<span id="cb5-19">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">plot.title =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">element_text</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">face =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"bold"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">size =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">16</span>),</span>
+<span id="cb5-20">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">plot.title.position =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"plot"</span>,</span>
+<span id="cb5-21">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">legend.position =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"top"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">legend.justification =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"left"</span>,</span>
+<span id="cb5-22">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">legend.margin =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">margin</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>),</span>
+<span id="cb5-23">    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">plot.margin =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">margin</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">14</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">8</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>)</span>
+<span id="cb5-24">  )</span>
+<span id="cb5-25"></span>
+<span id="cb5-26">points_by_class <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(opacity) {</span>
+<span id="cb5-27">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">geom_point</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">aes</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> class, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">shape =</span> class),</span>
+<span id="cb5-28">             <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">size =</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2.5</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">alpha =</span> opacity)</span>
+<span id="cb5-29">}</span>
+<span id="cb5-30"></span>
+<span id="cb5-31">base_plot <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">points_by_class</span>(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.75</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb5-32">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">labs</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">title =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Class B extends farther along both axes"</span>)</span></code></pre></div></div>
+<div class="cell-output-display">
+<div id="fig-simulated-data" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Blue circles cluster near the lower left. Orange triangles overlap them near the center and extend farther up and to the right.">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-simulated-data-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="https://jingli178.github.io/posts/introducing-transda/index_files/figure-html/fig-simulated-data-1.png" class="img-fluid figure-img" style="width:100.0%" alt="Blue circles cluster near the lower left. Orange triangles overlap them near the center and extend farther up and to the right.">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-simulated-data-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Each point represents one training observation. Both classes have 150 observations.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="comparing-lda-with-transformation-lda-tlda" class="level2">
+<h2 class="anchored" data-anchor-id="comparing-lda-with-transformation-lda-tlda">Comparing LDA with transformation LDA (TLDA)</h2>
+<p>In both calls, <code>x</code> contains the measurements and <code>ID</code> gives the class labels. For TLDA, <code>common_lambda = TRUE</code> means that classes A and B share the same transformation for a given predictor. The two predictors can still have different lambdas.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1">predictor_names <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"x1"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"x2"</span>)</span>
+<span id="cb6-2"></span>
+<span id="cb6-3">lda_fit <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">tda</span>(</span>
+<span id="cb6-4">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x =</span> train[predictor_names],</span>
+<span id="cb6-5">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ID =</span> train<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class,</span>
+<span id="cb6-6">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">subgroup =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>),</span>
+<span id="cb6-7">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">trans =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>,</span>
+<span id="cb6-8">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_sigma =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span></span>
+<span id="cb6-9">)</span>
+<span id="cb6-10"></span>
+<span id="cb6-11">transformation_fit <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">tda</span>(</span>
+<span id="cb6-12">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x =</span> train[predictor_names],</span>
+<span id="cb6-13">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ID =</span> train<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class,</span>
+<span id="cb6-14">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">subgroup =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>),</span>
+<span id="cb6-15">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">trans =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>,</span>
+<span id="cb6-16">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_lambda =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>,</span>
+<span id="cb6-17">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_sigma =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span></span>
+<span id="cb6-18">)</span></code></pre></div></div>
+</div>
+<p>Now predict the classes of the observations we set aside. We’ll use <code>classification</code> to count correct predictions and save the posterior probabilities in <code>Z</code> for the plot.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1">lda_prediction <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">predict</span>(lda_fit, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">newdata =</span> test[predictor_names])</span>
+<span id="cb7-2">transformation_prediction <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">predict</span>(</span>
+<span id="cb7-3">  transformation_fit,</span>
+<span id="cb7-4">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">newdata =</span> test[predictor_names]</span>
+<span id="cb7-5">)</span>
+<span id="cb7-6"></span>
+<span id="cb7-7">accuracy <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(</span>
+<span id="cb7-8">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">LDA =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">mean</span>(lda_prediction<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>classification <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> test<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class),</span>
+<span id="cb7-9">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">TLDA =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">mean</span>(</span>
+<span id="cb7-10">    transformation_prediction<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>classification <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> test<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class</span>
+<span id="cb7-11">  )</span>
+<span id="cb7-12">)</span>
+<span id="cb7-13"></span>
+<span id="cb7-14"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(</span>
+<span id="cb7-15">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">Model =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">names</span>(accuracy),</span>
+<span id="cb7-16">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">Accuracy =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">sprintf</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"%.2f%%"</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span> <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> accuracy),</span>
+<span id="cb7-17">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">row.names =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">NULL</span></span>
+<span id="cb7-18">)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  Model Accuracy
+1   LDA   88.15%
+2  TLDA   92.20%</code></pre>
+</div>
+</div>
+<p>TLDA made <strong>81 fewer errors</strong> overall. The two models disagreed on 131 observations. TLDA got 106 of those right and LDA got the other 25 right.</p>
+</section>
+<section id="where-the-boundary-bends" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-boundary-bends">Where the boundary bends</h2>
+<p>To draw each boundary, we’ll predict the probability of class B at every point on a grid. The contour at 0.5 traces the boundary where the model gives both classes equal probability. I’ve kept the training points in the background so you can see where the lines pass through each class.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1">grid <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">expand.grid</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x1 =</span> u, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x2 =</span> v)</span>
+<span id="cb9-2">p_lda <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">predict</span>(lda_fit, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">newdata =</span> grid)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>Z[, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"B"</span>]</span>
+<span id="cb9-3">p_tlda <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">predict</span>(transformation_fit, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">newdata =</span> grid)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>Z[, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"B"</span>]</span>
+<span id="cb9-4"></span>
+<span id="cb9-5"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Both fitted probabilities increase with x2 at fixed x1.</span></span>
+<span id="cb9-6"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Clip the shading to the plot when a boundary falls outside it.</span></span>
+<span id="cb9-7">cutoff <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(p) {</span>
+<span id="cb9-8">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">apply</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">matrix</span>(p, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">nrow =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">length</span>(u)), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(row) {</span>
+<span id="cb9-9">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">approx</span>(row, v, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">xout =</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.5</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">rule =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>y</span>
+<span id="cb9-10">  })</span>
+<span id="cb9-11">}</span>
+<span id="cb9-12"></span>
+<span id="cb9-13">band <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x1 =</span> u, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">lda =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">cutoff</span>(p_lda), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">tlda =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">cutoff</span>(p_tlda))</span>
+<span id="cb9-14">surfaces <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rbind</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(grid, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">probability =</span> p_lda, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">model =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"LDA"</span>),</span>
+<span id="cb9-15">                  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(grid, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">probability =</span> p_tlda, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">model =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"TLDA"</span>))</span>
+<span id="cb9-16"></span>
+<span id="cb9-17">base_plot <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-18">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">geom_ribbon</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> band, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">inherit.aes =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">fill =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#E6DFF7"</span>,</span>
+<span id="cb9-19">              <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">aes</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x =</span> x1, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ymin =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">pmin</span>(lda, tlda), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ymax =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">pmax</span>(lda, tlda))) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-20">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">points_by_class</span>(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.55</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-21">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">geom_contour</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">data =</span> surfaces, <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">aes</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">z =</span> probability, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">linetype =</span> model),</span>
+<span id="cb9-22">               <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">breaks =</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.5</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> ink, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">linewidth =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-23">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">scale_linetype_manual</span>(<span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">NULL</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">values =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">LDA =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dashed"</span>, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">TLDA =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"solid"</span>)) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-24">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">guides</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">colour =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">guide_legend</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">order =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">shape =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">guide_legend</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">order =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>),</span>
+<span id="cb9-25">         <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">linetype =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">guide_legend</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">order =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>,</span>
+<span id="cb9-26">           <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">theme =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">theme</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">legend.key.width =</span> grid<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">::</span><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">unit</span>(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.6</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"cm"</span>)))) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span></span>
+<span id="cb9-27">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">labs</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">title =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Where the two classifiers disagree"</span>)</span></code></pre></div></div>
+<div class="cell-output-display">
+<div id="fig-boundaries" class="quarto-float quarto-figure quarto-figure-center anchored" alt="The dashed LDA line slopes down steadily. The solid TLDA curve flattens toward the right. Lavender shading marks where predictions differ.">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-boundaries-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="https://jingli178.github.io/posts/introducing-transda/index_files/figure-html/fig-boundaries-1.png" class="img-fluid figure-img" style="width:100.0%" alt="The dashed LDA line slopes down steadily. The solid TLDA curve flattens toward the right. Lavender shading marks where predictions differ.">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-boundaries-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: The shaded regions show where LDA and TLDA predict different classes. The points are training observations, while the error counts above come from the test set.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>Follow the dashed line toward the lower right. As <code>x1</code> increases, LDA accepts a steadily smaller value of <code>x2</code> for class B. The solid TLDA boundary starts to flatten. Why? Take a look at the fitted lambdas.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">round</span>(transformation_fit<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>lambda[[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]], <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>       [,1]   [,2]
+[1,] -0.534 -0.641</code></pre>
+</div>
+</div>
+<p>Both estimates are negative. Just as in our opening example, each extra unit of <code>x1</code> contributes a little less to the score. Far enough to the right, even a large increase in <code>x1</code> barely changes how much <code>x2</code> the classifier needs to predict class B.</p>
+<p>Try the same plot on the transformed axes and the TLDA boundary will be straight. The curve appears when we draw that line in the original units.</p>
+</section>
+<section id="which-model-would-you-choose-for-real-data" class="level2">
+<h2 class="anchored" data-anchor-id="which-model-would-you-choose-for-real-data">Which model would you choose for real data?</h2>
+<p>So far we’ve let each predictor have its own transformation while keeping it the same across classes. What if a measurement has a long right tail in class A and looks nearly symmetric in class B?</p>
+<p>That’s when I’d also try TDAe and TDAu. Both estimate separate transformations for each class. The difference is whether the classes share a covariance matrix. Here’s how those choices fit into the six models we compared in our <a href="https://doi.org/10.1080/03610918.2026.2621895">paper</a>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: left;">Transformation</th>
+<th style="text-align: left;">Covariance matrix</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Shared</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">QDA</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Class-specific</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">TLDA</td>
+<td style="text-align: left;">Shared</td>
+<td style="text-align: left;">Shared</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">TQDA</td>
+<td style="text-align: left;">Shared</td>
+<td style="text-align: left;">Class-specific</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">TDAe</td>
+<td style="text-align: left;">Class-specific</td>
+<td style="text-align: left;">Shared</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">TDAu</td>
+<td style="text-align: left;">Class-specific</td>
+<td style="text-align: left;">Class-specific</td>
+</tr>
+</tbody>
+</table>
+<p>You can fit all six to the simulated data with the same function. Each row of <code>settings</code> specifies one model. When <code>trans = FALSE</code>, <code>tda()</code> ignores <code>common_lambda</code>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1">settings <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">data.frame</span>(</span>
+<span id="cb12-2">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">row.names =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"LDA"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"QDA"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"TLDA"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"TQDA"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"TDAe"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"TDAu"</span>),</span>
+<span id="cb12-3">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">trans =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>),</span>
+<span id="cb12-4">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_lambda =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>),</span>
+<span id="cb12-5">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_sigma =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rep</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">c</span>(<span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>, <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">FALSE</span>), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb12-6">)</span>
+<span id="cb12-7"></span>
+<span id="cb12-8">fit_one <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">function</span>(model) {</span>
+<span id="cb12-9">  opts <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> settings[model, ]</span>
+<span id="cb12-10">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">tda</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">x =</span> train[predictor_names], <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ID =</span> train<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class,</span>
+<span id="cb12-11">      <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">subgroup =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rep</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">nlevels</span>(train<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>class)),</span>
+<span id="cb12-12">      <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">trans =</span> opts<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>trans, <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_lambda =</span> opts<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>common_lambda,</span>
+<span id="cb12-13">      <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">common_sigma =</span> opts<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>common_sigma)</span>
+<span id="cb12-14">}</span>
+<span id="cb12-15"></span>
+<span id="cb12-16">models <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">lapply</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rownames</span>(settings), fit_one)</span>
+<span id="cb12-17"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">names</span>(models) <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rownames</span>(settings)</span></code></pre></div></div>
+</div>
+<p>You can now inspect a fit with <code>summary(models$TDAe)</code>, for example. How would you decide which one to use?</p>
+</section>
+<section id="what-we-learned-from-four-real-datasets" class="level2">
+<h2 class="anchored" data-anchor-id="what-we-learned-from-four-real-datasets">What we learned from four real datasets</h2>
+<p>In the paper, we randomly split each dataset into 80% for training and 20% for testing. We repeated this 500 times. TDAu had the lowest average training error on all four datasets, but a different model had the lowest average test error on each one.</p>
+<p>Here are the lowest mean test error rates from Table 8. These results come from the paper’s repeated splits, separate from the simulation above.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 12%">
+<col style="width: 18%">
+<col style="width: 45%">
+<col style="width: 22%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Dataset</th>
+<th style="text-align: right;">Observations</th>
+<th style="text-align: left;">Model with lowest mean test error</th>
+<th style="text-align: right;">Mean test error</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Iris</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">2.15%</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Crabs</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: left;">TDAe</td>
+<td style="text-align: right;">4.45%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Ecoli</td>
+<td style="text-align: right;">336</td>
+<td style="text-align: left;">QDA</td>
+<td style="text-align: right;">7.00%</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Kidney</td>
+<td style="text-align: right;">215</td>
+<td style="text-align: left;">TQDA</td>
+<td style="text-align: right;">0.49%</td>
+</tr>
+</tbody>
+</table>
+<p>Iris is a good example of why I check both numbers. On the training sets, TDAu averaged 0.99% error and LDA averaged 1.97%. On the test sets, their order reversed. TDAu averaged 2.70% and LDA averaged 2.15%.</p>
+<p>For your own data, start by plotting each predictor <strong>separately for each class</strong>. If the shapes look similar and skew in the same direction, try TLDA alongside LDA. If the tails look quite different, try class-specific transformations as well. Keep an eye on how many observations you have per class. Estimating a separate lambda for every predictor in every class can get expensive as the number of predictors grows.</p>
+<p>Compare the models on the same validation folds. Fit the transformations inside each training fold and save a fresh test set for your final comparison.</p>
+</section>
+<section id="inspecting-the-fit" class="level2">
+<h2 class="anchored" data-anchor-id="inspecting-the-fit">Inspecting the fit</h2>
+<p>To explore the example further, you can inspect the fitted model, see the probabilities behind the first few predictions, and get the software citation.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">summary</span>(transformation_fit)</span>
+<span id="cb13-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">head</span>(transformation_prediction<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>Z)</span>
+<span id="cb13-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">citation</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"transDA"</span>)</span></code></pre></div></div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>For the statistical method, see Yana Melnykov and Jing Li (2026), <a href="https://doi.org/10.1080/03610918.2026.2621895">“On transformation discriminant analysis”</a>, <em>Communications in Statistics - Simulation and Computation</em>, published online February 4, 2026.</p>
+<p>I ran this example with <a href="https://doi.org/10.32614/CRAN.package.transDA"><code>transDA</code> version 1.0.3</a>. The <a href="https://cran.r-project.org/web/packages/transDA/refman/transDA.html">CRAN reference manual</a> describes the fitting options and prediction output.</p>
+<p>For more R tutorials, visit <a href="https://www.r-bloggers.com/">R-bloggers</a>.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>R</category>
+  <category>Packages</category>
+  <category>Classification</category>
+  <category>Machine Learning</category>
+  <guid>https://jingli178.github.io/posts/introducing-transda/</guid>
+  <pubDate>Fri, 25 Dec 2026 05:00:00 GMT</pubDate>
+</item>
+<item>
+  <title>Welcome to Exploring Data with R</title>
+  <dc:creator>Jing Li</dc:creator>
+  <link>https://jingli178.github.io/posts/welcome/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<section id="why-this-blog" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-blog">Why this blog?</h2>
+<p>R is especially useful when code, explanation, and results need to stay together. This blog will present small, reproducible examples that readers can adapt to their own work.</p>
+</section>
+<section id="a-first-example" class="level2">
+<h2 class="anchored" data-anchor-id="a-first-example">A first example</h2>
+<p>The built-in <code>cars</code> dataset records vehicle speed and stopping distance. Because the data comes with R, anyone can run this example without downloading a file.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">head</span>(cars)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  speed dist
+1     4    2
+2     4   10
+3     7    4
+4     7   22
+5     8   16
+6     9   10</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">summary</span>(cars)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>     speed           dist       
+ Min.   : 4.0   Min.   :  2.00  
+ 1st Qu.:12.0   1st Qu.: 26.00  
+ Median :15.0   Median : 36.00  
+ Mean   :15.4   Mean   : 42.98  
+ 3rd Qu.:19.0   3rd Qu.: 56.00  
+ Max.   :25.0   Max.   :120.00  </code></pre>
+</div>
+</div>
+<p>A scatter plot helps us see the relationship between speed and stopping distance.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">plot</span>(</span>
+<span id="cb5-2">  cars<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>speed,</span>
+<span id="cb5-3">  cars<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">$</span>dist,</span>
+<span id="cb5-4">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">pch =</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">19</span>,</span>
+<span id="cb5-5">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">col =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"#277da1"</span>,</span>
+<span id="cb5-6">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">xlab =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Speed (mph)"</span>,</span>
+<span id="cb5-7">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">ylab =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Stopping distance (ft)"</span></span>
+<span id="cb5-8">)</span></code></pre></div></div>
+<div class="cell-output-display">
+<div id="fig-cars" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-cars-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="https://jingli178.github.io/posts/welcome/index_files/figure-html/fig-cars-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-cars-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Vehicle speed and stopping distance in the built-in cars dataset.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>The plot suggests that faster vehicles generally require more distance to stop. In a future article, we could quantify this relationship with a regression model and check whether a straight line describes it well.</p>
+</section>
+<section id="reproducibility" class="level2">
+<h2 class="anchored" data-anchor-id="reproducibility">Reproducibility</h2>
+<p>This article uses only base R and the built-in <code>cars</code> dataset. The following information records the R environment used to generate it.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">sessionInfo</span>()</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>R version 4.5.2 (2025-10-31)
+Platform: aarch64-apple-darwin20
+Running under: macOS Tahoe 26.5.1
+
+Matrix products: default
+BLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib 
+LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+
+locale:
+[1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+
+time zone: America/Detroit
+tzcode source: internal
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base     
+
+loaded via a namespace (and not attached):
+ [1] htmlwidgets_1.6.4 compiler_4.5.2    fastmap_1.2.0     cli_3.6.5        
+ [5] tools_4.5.2       htmltools_0.5.8.1 yaml_2.3.11       rmarkdown_2.30   
+ [9] knitr_1.50        jsonlite_2.0.0    xfun_0.54         digest_0.6.39    
+[13] rlang_1.1.6       evaluate_1.0.5   </code></pre>
+</div>
+</div>
+</section>
+<section id="what-comes-next" class="level2">
+<h2 class="anchored" data-anchor-id="what-comes-next">What comes next</h2>
+<p>Future posts will focus on practical data cleaning, visualization, and statistical analysis in R.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>R</category>
+  <category>Getting Started</category>
+  <guid>https://jingli178.github.io/posts/welcome/</guid>
+  <pubDate>Fri, 21 Aug 2026 04:00:00 GMT</pubDate>
+</item>
+</channel>
+</rss>

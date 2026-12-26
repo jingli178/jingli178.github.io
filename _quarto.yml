@@ -1,0 +1,37 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "Exploring Data with R"
+  site-url: "https://jingli178.github.io"
+  description: "Practical, reproducible tutorials for learning R and exploring data."
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: about.qmd
+        text: About
+      - href: https://www.r-bloggers.com/
+        text: R-bloggers
+    right:
+      - icon: github
+        href: "https://github.com/jingli178"
+        aria-label: GitHub
+      - icon: rss
+        href: index.xml
+        aria-label: RSS
+  page-footer:
+    left: "© 2026 Jing Li"
+    right: "Built with Quarto · Exploring the R community"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+
+execute:
+  freeze: auto
+
+editor: visual

@@ -1,0 +1,9 @@
+---
+title: "About"
+---
+
+Hello! I am Jing Li. I use this blog to share what I learn while exploring data with R.
+
+Each tutorial aims to explain the problem, provide reproducible R code, and show the resulting tables or visualizations.
+
+This blog participates in the wider R community. Discover more tutorials at [R-bloggers](https://www.r-bloggers.com/).

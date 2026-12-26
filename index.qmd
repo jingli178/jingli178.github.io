@@ -1,0 +1,15 @@
+---
+title: "Exploring Data with R"
+subtitle: "Practical, reproducible notes about R and data analysis"
+listing:
+  contents: posts
+  sort: "date desc"
+  type: grid
+  categories: true
+  page-size: 6
+  feed:
+    type: full
+    categories: [R]
+---
+
+Welcome! This blog shares approachable R tutorials with complete code that readers can run themselves.

@@ -1,0 +1,17 @@
+/* A small amount of styling to keep the blog calm and readable. */
+.navbar-brand {
+  font-weight: 700;
+}
+
+.quarto-title-banner {
+  background: linear-gradient(135deg, #1f4e79, #277da1);
+}
+
+.listing-title,
+.card-title {
+  font-weight: 650;
+}
+
+code {
+  color: #8b2f47;
+}
